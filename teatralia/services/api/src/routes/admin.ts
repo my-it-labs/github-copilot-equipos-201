@@ -4,6 +4,7 @@ import { pool } from '../db.js';
 import { HttpError } from '../errors.js';
 import { enqueueEmail } from '../queue.js';
 import { refundOrder, type RefundReason } from '../orders/refunds.js';
+import { occupancyPct } from '../reports/occupancy.js';
 import { resolveAdminTenant } from '../tenants/resolve.js';
 
 export const EMAIL_PROVIDERS = ['smtp', 'sendgrid', 'mailgun', 'ses', 'postmark'] as const;
@@ -69,12 +70,17 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/events', async (req) => {
     const t = await adminOf(req);
     const r = await pool.query(
-      `SELECT e.id, e.title, e.venue, e.city, e.category, e.status, e.starts_at, e.published,
+      `SELECT e.id, e.title, e.venue, e.city, e.category, e.status, e.starts_at, e.published, v.capacity,
               (SELECT count(*) FROM tickets k WHERE k.event_id = e.id AND k.status = 'valid')::int AS sold
-         FROM events e WHERE e.tenant_id = $1 ORDER BY e.starts_at`,
+         FROM events e LEFT JOIN venues v ON v.id = e.venue_id
+        WHERE e.tenant_id = $1 ORDER BY e.starts_at`,
       [t.id],
     );
-    return r.rows;
+    return r.rows.map(({ sold, capacity, ...event }) => ({
+      ...event,
+      sold,
+      occupancyPct: occupancyPct(sold, capacity ?? 0),
+    }));
   });
 
   app.get<{ Params: { id: string } }>('/api/admin/events/:id', async (req) => {

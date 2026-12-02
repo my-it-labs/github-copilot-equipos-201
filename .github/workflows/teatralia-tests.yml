@@ -1,0 +1,55 @@
+name: Teatralia tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://teatralia:teatralia@localhost:5432/teatralia
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: teatralia
+          POSTGRES_PASSWORD: teatralia
+          POSTGRES_DB: teatralia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U teatralia -d teatralia"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: teatralia/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+        working-directory: teatralia
+
+      - name: npm run db:reset
+        run: npm run db:reset
+        working-directory: teatralia
+
+      - name: npm run lint
+        run: npm run lint
+        working-directory: teatralia
+
+      - name: npm run typecheck
+        run: npm run typecheck
+        working-directory: teatralia
+
+      - name: npm test
+        run: npm test
+        working-directory: teatralia

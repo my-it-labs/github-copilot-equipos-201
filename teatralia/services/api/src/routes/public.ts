@@ -21,12 +21,14 @@ export async function publicRoutes(app: FastifyInstance) {
     return r.rows;
   });
 
-  app.get('/api/public/site', async (req) => {
+  app.get<{ Querystring: { city?: string } }>('/api/public/site', async (req) => {
     const tenant = await tenantOf(req);
     const events = await pool.query(
       `SELECT id, title, venue, city, category, status, starts_at FROM events
-        WHERE tenant_id = $1 AND published ORDER BY starts_at`,
-      [tenant.id],
+        WHERE tenant_id = $1 AND published
+          AND ($2::text IS NULL OR lower(city) = lower($2))
+        ORDER BY starts_at`,
+      [tenant.id, req.query.city ?? null],
     );
     return { tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name }, events: events.rows };
   });
